@@ -1,0 +1,13 @@
+version: 1.0
+runtime: python311
+build:
+  commands:
+    build:
+      - echo "No dependencies - standard library only"
+run:
+  command: python3 server.py
+  network:
+    port: 8080
+  env:
+    - name: PORT
+      value: "8080"

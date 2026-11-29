@@ -1,6 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "airwise", "runtimeExecutable": "python3", "runtimeArgs": ["/home/binayak-sinha/Projects/promptwars/server.py"], "port": 8765 }
-  ]
-}

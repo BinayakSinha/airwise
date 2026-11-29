@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirWise Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #161b22; --card: #1d232c; --line: #2a323d;
+    --text: #e8ecf1; --muted: #9aa5b1; --accent: #5aa9ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100%; }
+  #map { flex: 1; min-width: 0; background: #0b0d10; }
+  #panel { width: 400px; max-width: 100%; overflow-y: auto; background: var(--panel);
+    border-left: 1px solid var(--line); padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; }
+  input[type=text], input[type=password], textarea {
+    width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 10px; font: inherit; }
+  textarea { resize: vertical; min-height: 54px; }
+  button { background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #04111f; border-color: var(--accent); font-weight: 600; }
+  #results { margin-top: 6px; }
+  #results div { padding: 7px 10px; cursor: pointer; border-radius: 6px; }
+  #results div:hover { background: var(--card); }
+  .section { margin-top: 16px; }
+  .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+    cursor: pointer; user-select: none; font-size: 13px; }
+  .chip.on { background: #1f3a5c; border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .aqi-head { display: flex; align-items: center; gap: 14px; }
+  .aqi-num { width: 74px; height: 74px; border-radius: 14px; display: grid; place-items: center;
+    font-size: 28px; font-weight: 700; flex-shrink: 0; }
+  .place { font-weight: 600; font-size: 15px; }
+  .band { font-size: 13px; margin-top: 2px; }
+  .cig { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .pollutants { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+  .pollutants div { background: var(--panel); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+  .pollutants b { display: block; font-size: 14px; }
+  .strip { display: flex; align-items: flex-end; gap: 2px; height: 64px; margin-top: 6px; }
+  .strip div { flex: 1; border-radius: 2px 2px 0 0; min-height: 3px; position: relative; }
+  .strip div.best { outline: 2px solid #fff; outline-offset: 1px; }
+  .hours { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 4px; }
+  ul.advice { list-style: none; padding: 0; margin: 0; }
+  ul.advice li { padding: 9px 0; border-top: 1px solid var(--line); }
+  ul.advice li:first-child { border-top: 0; }
+  ul.advice .icon { display: inline-block; width: 22px; }
+  .cond-title { font-weight: 600; margin: 12px 0 2px; }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); text-align: center; padding: 26px 10px; }
+  #ai-out { margin-top: 10px; white-space: normal; }
+  #ai-out ul { padding-left: 18px; margin: 6px 0; }
+  .disclaimer { font-size: 11px; color: var(--muted); margin-top: 18px; }
+  .legend { background: rgba(15,18,22,.88); color: var(--text); padding: 8px 10px; border-radius: 8px;
+    font-size: 11px; line-height: 1.3; }
+  .legend .bar { width: 220px; height: 10px; border-radius: 5px; margin: 4px 0 2px;
+    background: linear-gradient(90deg,#00e400 0%,#ffff00 16.6%,#ff7e00 33.3%,#ff0000 50%,#8f3f97 66.6%,#7e0023 100%); }
+  .legend .ticks { display: flex; justify-content: space-between; color: var(--muted); }
+  #status { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000;
+    background: rgba(15,18,22,.9); padding: 6px 12px; border-radius: 999px; font-size: 12px; display: none; }
+  .aq-overlay { image-rendering: auto; filter: blur(6px); }
+  .legend-ctl { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .legend-ctl select { background: #1d232c; color: #e8ecf1; border: 1px solid #2a323d; border-radius: 6px; padding: 3px 4px; font-size: 11px; }
+  .legend-ctl label { display: flex; align-items: center; gap: 4px; color: #9aa5b1; }
+  .legend-ctl input[type=range] { width: 80px; }
+  .place-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line);
+    background: var(--card); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
+  .place-row:hover { border-color: var(--accent); }
+  .place-row .pi { font-size: 18px; }
+  .place-row .pn { flex: 1; min-width: 0; }
+  .place-row .pn small { display: block; color: var(--muted); font-size: 11px; }
+  .badge { min-width: 40px; text-align: center; border-radius: 8px; padding: 4px 6px; font-weight: 700; font-size: 13px; }
+  .mini { padding: 3px 7px; font-size: 12px; border-radius: 6px; background: transparent; }
+  .save-row { display: flex; gap: 6px; margin-top: 12px; }
+  .save-row select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+  .save-row input { padding: 7px 9px; }
+  .linkbtn { background: none; border: 0; color: var(--accent); padding: 6px 0 0; font-size: 13px; }
+  .route-card { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); margin-bottom: 6px; cursor: pointer; }
+  .route-card.sel { border-color: var(--accent); background: #1a2a3d; }
+  .route-card .bar { width: 6px; border-radius: 3px; flex-shrink: 0; }
+  .route-card .rt { flex: 1; }
+  .tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+    padding: 2px 6px; border-radius: 4px; margin-right: 4px; background: #234; color: #9cf; }
+  .tag.clean { background: #143d22; color: #7ee2a0; }
+  .trip-head { display: flex; gap: 10px; align-items: center; }
+  .you-dot { width: 14px; height: 14px; border-radius: 50%; background: #2b7bff; border: 3px solid #fff; box-shadow: 0 0 0 2px #2b7bff55; }
+  .place-pin { font-size: 18px; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+  @media (max-width: 760px) {
+    #app { flex-direction: column; }
+    #map { flex: none; height: 48vh; }
+    #panel { width: 100%; border-left: 0; border-top: 1px solid var(--line); flex: 1; }
+    .legend .bar { width: 150px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map" style="position:relative"><div id="status"></div></div>
+  <aside id="panel">
+    <h1>AirWise</h1>
+    <div class="sub">Live air quality around the world. Save the places you go often to get the cleanest route there.</div>
+
+    <div class="row">
+      <input id="search" type="text" placeholder="Search a city…" autocomplete="off">
+      <button id="locate" title="Use my location">📍 Me</button>
+    </div>
+    <div id="results"></div>
+
+    <div class="section">
+      <div class="label">My health profile</div>
+      <div class="chips" id="conditions"></div>
+    </div>
+
+    <div class="section">
+      <div class="label">My places · tap one for the cleanest route there</div>
+      <div id="places"></div>
+      <div class="chips" id="modes" style="margin-top:8px"></div>
+    </div>
+
+    <div class="section" id="detail"><div class="empty">Pick a location to see what to do today.</div></div>
+
+    <div class="section">
+      <div class="label">Personal plan with Gemini (optional)</div>
+      <textarea id="ai-plan" placeholder="What's your day? e.g. 'Morning jog, school drop-off at 8, evening walk with my dad'"></textarea>
+      <div class="row" style="margin-top:8px">
+        <input id="ai-key" type="password" placeholder="Gemini API key">
+        <button class="primary" id="ai-go">Plan my day</button>
+      </div>
+      <div id="ai-out"></div>
+    </div>
+
+    <div class="disclaimer">Data: Open-Meteo / Copernicus CAMS (modelled, about 10–40 km resolution). This is general guidance, not medical advice. Follow your doctor's action plan.</div>
+  </aside>
+</div>
+
+<script>
+// ---------- Config ----------
+const GEMINI_MODEL = 'gemini-2.5-flash';
+// Served by server.py: cached, shared air data. Opened as a plain file: call Open-Meteo directly.
+const AQ_URL = location.protocol.startsWith('http') ? '/api/aq' : 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const GRID_STEP = 64;          // screen pixels between sample points
+const CACHE_MS = 15 * 60e3;   // re-fetch a point after 15 minutes
+
+// ---------- AQI scale (US EPA) ----------
+const BANDS = [
+  { max: 50,  name: 'Good',                           color: '#00e400', fg: '#04210a' },
+  { max: 100, name: 'Moderate',                       color: '#ffff00', fg: '#2b2b00' },
+  { max: 150, name: 'Unhealthy for sensitive groups', color: '#ff7e00', fg: '#2a1400' },
+  { max: 200, name: 'Unhealthy',                      color: '#ff0000', fg: '#fff' },
+  { max: 300, name: 'Very unhealthy',                 color: '#8f3f97', fg: '#fff' },
+  { max: Infinity, name: 'Hazardous',                 color: '#7e0023', fg: '#fff' },
+];
+const bandOf = a => BANDS.findIndex(b => a <= b.max);
+const STOPS = [[0,[0,228,0]],[50,[255,255,0]],[100,[255,126,0]],[150,[255,0,0]],[200,[143,63,151]],[300,[126,0,35]]];
+function aqiRGB(a) {
+  if (a <= 0) return STOPS[0][1];
+  for (let i = 1; i < STOPS.length; i++) {
+    const [v1, c1] = STOPS[i], [v0, c0] = STOPS[i - 1];
+    if (a <= v1) { const t = (a - v0) / (v1 - v0); return c0.map((c, k) => Math.round(c + (c1[k] - c) * t)); }
+  }
+  return STOPS[STOPS.length - 1][1];
+}
+// Hourly AQI from instantaneous PM2.5 (EPA 2024 breakpoints) so the day's peaks/dips are visible
+const PM_BP = [[0,9,0,50],[9.1,35.4,51,100],[35.5,55.4,101,150],[55.5,125.4,151,200],[125.5,225.4,201,300],[225.5,325.4,301,500]];
+function pm25Aqi(c) {
+  if (c == null) return null;
+  c = Math.round(c * 10) / 10;
+  for (const [cl, ch, il, ih] of PM_BP) if (c <= ch) return Math.round((ih - il) / (ch - cl) * (Math.max(c, cl) - cl) + il);
+  return 500;
+}
+function hourlyAqi(h, i) {
+  const p = pm25Aqi(h.pm2_5[i]), o = h.us_aqi_ozone?.[i];
+  if (p == null && o == null) return null;
+  return Math.max(p ?? 0, o ?? 0);
+}
+const wrapLng = l => ((l + 180) % 360 + 360) % 360 - 180;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- Storage (safe) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// ---------- Map ----------
+const map = L.map('map', {
+  worldCopyJump: true, minZoom: 2, maxZoom: 18, zoomControl: true,
+  maxBounds: [[-85, -Infinity], [85, Infinity]], maxBoundsViscosity: 1,
+}).setView([25, 20], 3);
+map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
+
+// Basemaps. "blend" controls how the pollution colours sit on top:
+//  multiply = tints the map like a highlighter, so roads and names stay readable underneath.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const esri = (path, opts = {}) => L.tileLayer(ESRI + path + '/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, ...opts });
+const STYLES = {
+  streets:   { label: 'Streets',   blend: 'multiply', opacity: 0.45,
+               layers: () => [esri('World_Street_Map')] },
+  satellite: { label: 'Satellite', blend: 'normal',   opacity: 0.35,
+               layers: () => [esri('World_Imagery'),
+                              esri('Reference/World_Transportation', { pane: 'labels' }),
+                              esri('Reference/World_Boundaries_and_Places', { pane: 'labels' })] },
+  dark:      { label: 'Dark',      blend: 'normal',   opacity: 0.5,
+               layers: () => [esri('Canvas/World_Dark_Gray_Base', { maxNativeZoom: 16 }),
+                              esri('Canvas/World_Dark_Gray_Reference', { pane: 'labels', maxNativeZoom: 16 })] },
+};
+map.attributionControl.addAttribution('Basemap &copy; Esri | Air: Open-Meteo / Copernicus CAMS');
+let baseLayers = [], styleName = store.get('aw.style', 'streets'), intensity = store.get('aw.intensity', null);
+if (!STYLES[styleName]) styleName = 'streets';
+function setStyle(name) {
+  styleName = name; store.set('aw.style', name);
+  baseLayers.forEach(l => map.removeLayer(l));
+  baseLayers = STYLES[name].layers().map(l => l.addTo(map));
+  map.getPane('overlayPane').style.mixBlendMode = STYLES[name].blend;
+  if (overlay) overlay.setOpacity(currentOpacity());
+  const sl = document.getElementById('intensity'); if (sl) sl.value = Math.round(currentOpacity() * 100);
+}
+const currentOpacity = () => intensity ?? STYLES[styleName].opacity;
+
+const legend = L.control({ position: 'bottomleft' });
+legend.onAdd = () => {
+  const d = L.DomUtil.create('div', 'legend');
+  d.innerHTML = `<b>US AQI</b><div class="bar"></div><div class="ticks"><span>0</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300+</span></div>
+    <div class="legend-ctl">
+      <select id="style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
+      <label>Colour <input id="intensity" type="range" min="10" max="80"></label>
+    </div>`;
+  L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+  d.querySelector('#style').value = styleName;
+  d.querySelector('#style').addEventListener('change', e => { intensity = null; store.set('aw.intensity', null); setStyle(e.target.value); });
+  d.querySelector('#intensity').addEventListener('input', e => {
+    intensity = e.target.value / 100; store.set('aw.intensity', intensity);
+    if (overlay) overlay.setOpacity(intensity);
+  });
+  return d;
+};
+legend.addTo(map);
+
+const statusEl = document.getElementById('status');
+function status(msg) { statusEl.textContent = msg || ''; statusEl.style.display = msg ? 'block' : 'none'; }
+
+// ---------- Gradient overlay ----------
+// Every measured point is kept in `known`. The map is painted from measured values where we have them,
+// and gaps are filled by inverse-distance weighting from the nearest known points, so the gradient is
+// never blank and sharpens as data streams in.
+const known = new Map();   // key -> { lat, lng, v, t }  (v may be null = no data there)
+let overlay = null, reqId = 0, moveTimer;
+const keyOf = (lat, lng) => lat.toFixed(2) + ',' + lng.toFixed(2);
+
+async function fetchPoints(pts) {
+  const url = AQ_URL + '?current=us_aqi,pm2_5'
+    + '&latitude=' + pts.map(p => p.lat).join(',')
+    + '&longitude=' + pts.map(p => p.lng).join(',');
+  let res;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(url);
+    if (res.status !== 429 || attempt >= 3) break;
+    // Free API rate limit: wait and retry; the map keeps showing the estimated gradient meanwhile
+    status('Air data is busy, retrying in a few seconds…');
+    await new Promise(r => setTimeout(r, 8000 * (attempt + 1)));
+  }
+  if (!res.ok) throw new Error(res.status === 429 ? 'Air data rate limit reached, showing estimates. Try again in a minute.' : 'Air data request failed (' + res.status + ')');
+  let data = await res.json();
+  if (!Array.isArray(data)) data = [data];
+  const now = Date.now();
+  pts.forEach((p, k) => known.set(p.key, { lat: p.lat, lng: p.lng, v: data[k]?.current?.us_aqi ?? null, pm: data[k]?.current?.pm2_5 ?? null, t: now }));
+}
+
+// IDW from the 6 nearest known points (distance in degrees, longitude scaled by latitude, wraps the dateline)
+function estimate(lat, lng, list) {
+  const cosL = Math.cos(lat * Math.PI / 180), near = [];
+  for (const p of list) {
+    let dl = Math.abs(p.lng - lng); if (dl > 180) dl = 360 - dl;
+    const dx = dl * cosL, dy = p.lat - lat, d2 = dx * dx + dy * dy;
+    if (near.length < 6) { near.push([d2, p.v]); if (near.length === 6) near.sort((x, y) => x[0] - y[0]); }
+    else if (d2 < near[5][0]) { near[5] = [d2, p.v]; near.sort((x, y) => x[0] - y[0]); }
+  }
+  if (!near.length) return null;
+  let w = 0, sum = 0;
+  for (const [d2, v] of near) { if (d2 < 1e-6) return v; const wt = 1 / d2; w += wt; sum += wt * v; }
+  return sum / w;
+}
+
+function buildGrid() {
+  const z = map.getZoom(), pb = map.getPixelBounds(), worldPx = 256 * Math.pow(2, z);
+  const x0 = Math.floor(pb.min.x / GRID_STEP) * GRID_STEP, x1 = Math.ceil(pb.max.x / GRID_STEP) * GRID_STEP;
+  const y0 = Math.max(0, Math.floor(pb.min.y / GRID_STEP) * GRID_STEP);
+  const y1 = Math.min(worldPx, Math.ceil(pb.max.y / GRID_STEP) * GRID_STEP);
+  const cols = (x1 - x0) / GRID_STEP, rows = Math.ceil((y1 - y0) / GRID_STEP), points = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const ll = map.unproject([x0 + (c + .5) * GRID_STEP, Math.min(y1 - 1, y0 + (r + .5) * GRID_STEP)], z);
+    const dec = z >= 9 ? 1 : 2;   // model resolution is coarse; at street zoom reuse ~10 km samples
+    const lat = +Math.max(-85, Math.min(85, ll.lat)).toFixed(dec), lng = +wrapLng(ll.lng).toFixed(dec);
+    points.push({ lat, lng, r, c, key: keyOf(lat, lng) });
+  }
+  const bounds = L.latLngBounds(map.unproject([x0, y0], z), map.unproject([x1, y0 + rows * GRID_STEP], z));
+  return { cols, rows, points, bounds };
+}
+
+function paint(g) {
+  const list = [...known.values()].filter(p => p.v != null);
+  if (!list.length) return;
+  const cv = document.createElement('canvas'); cv.width = g.cols; cv.height = g.rows;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(g.cols, g.rows);
+  g.points.forEach((p, i) => {
+    const k = known.get(p.key);
+    const measured = k && k.v != null;
+    const v = measured ? k.v : estimate(p.lat, p.lng, list);
+    if (v == null) return;
+    const [r, gg, b] = aqiRGB(v);
+    img.data.set([r, gg, b, measured ? 255 : 200], i * 4);   // estimates are slightly more transparent
+  });
+  ctx.putImageData(img, 0, 0);
+  const url = cv.toDataURL();
+  if (!overlay) overlay = L.imageOverlay(url, g.bounds, { opacity: currentOpacity(), className: 'aq-overlay' }).addTo(map);
+  else { overlay.setUrl(url); overlay.setBounds(g.bounds); }
+}
+
+async function refreshOverlay() {
+  const id = ++reqId, g = buildGrid();
+  paint(g);   // show the best guess immediately from what we already know
+  const now = Date.now();
+  // Coarse-to-fine: every 4th point first, then every 2nd, then the rest, so the gradient fills in quickly
+  const prio = p => (p.r % 4 === 0 && p.c % 4 === 0) ? 0 : (p.r % 2 === 0 && p.c % 2 === 0) ? 1 : 2;
+  const seen = new Set();
+  const missing = g.points
+    .filter(p => { const k = known.get(p.key); if (seen.has(p.key) || (k && now - k.t < CACHE_MS)) return false; seen.add(p.key); return true; })
+    .sort((a, b) => prio(a) - prio(b));
+  for (let s = 0; s < missing.length; s += 40) {
+    status(`Streaming air data… ${Math.round(s / missing.length * 100)}%`);
+    try { await fetchPoints(missing.slice(s, s + 40)); }
+    catch (e) { if (id === reqId) status('⚠ ' + e.message); return; }
+    if (id !== reqId) return;   // map moved; the newer refresh takes over
+    paint(g);
+  }
+  status('');
+}
+
+// Seed a coarse global lattice so any view has something to interpolate from right away
+async function seedWorld() {
+  const pts = [];
+  for (let lat = -60; lat <= 70; lat += 20) for (let lng = -180; lng < 180; lng += 20) pts.push({ lat, lng, key: keyOf(lat, lng) });
+  try { for (let s = 0; s < pts.length; s += 100) await fetchPoints(pts.slice(s, s + 100)); } catch {}
+}
+map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(refreshOverlay, 300); });
+setStyle(styleName);
+seedWorld().then(refreshOverlay);
+
+// ---------- Health profile ----------
+const CONDITIONS = {
+  asthma:   '🫁 Asthma',
+  copd:     '🌬️ COPD',
+  heart:    '❤️ Heart disease',
+  pregnant: '🤰 Pregnant',
+  child:    '🧒 Young children',
+  elderly:  '👵 65+',
+  allergy:  '🤧 Allergies',
+};
+let selected = new Set(store.get('aw.conditions', []));
+const condEl = document.getElementById('conditions');
+function renderChips() {
+  condEl.innerHTML = Object.entries(CONDITIONS).map(([k, v]) =>
+    `<span class="chip ${selected.has(k) ? 'on' : ''}" data-k="${k}">${v}</span>`).join('');
+}
+condEl.addEventListener('click', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  selected.has(k) ? selected.delete(k) : selected.add(k);
+  store.set('aw.conditions', [...selected]);
+  renderChips(); if (current) renderDetail();
+});
+renderChips();
+
+// ---------- Advice engine ----------
+function generalAdvice(b, ozoneLed) {
+  const A = [];
+  const mask = [
+    null,
+    null,
+    ['😷', 'Mask: wear an N95/KN95 if you’ll be outside for a long time or you’re sensitive.'],
+    ['😷', 'Mask: wear a well-fitted N95/KN95 outdoors. Cloth and surgical masks filter very little PM2.5.'],
+    ['😷', 'Mask: an N95/KN95 is essential for any time outside. Check the fit — no gaps at the nose.'],
+    ['😷', 'Mask: wear an N95/KN95 even for short trips outside.'],
+  ][b];
+  const activity = [
+    ['🏃', 'Great day to be outside. Exercise and open-air plans are fine.'],
+    ['🚶', 'Outdoor activity is fine for most people. Very sensitive people should keep long, hard exercise short.'],
+    ['🚶', 'Healthy adults are OK, but shorten long or intense outdoor workouts. Sensitive groups should move them indoors.'],
+    ['🏠', 'Avoid long or heavy outdoor exertion. Move workouts indoors and take breaks in clean air.'],
+    ['🏠', 'Avoid outdoor activity. Postpone runs, sports, and outdoor errands where you can.'],
+    ['🚫', 'Stay indoors. Health warning of emergency conditions — everyone is likely to be affected.'],
+  ][b];
+  const windows = b <= 1
+    ? ['🪟', 'Open windows to air out the house — outdoor air is cleaner than typical indoor air today.']
+    : b <= 3
+      ? ['🪟', 'Keep windows closed when pollution peaks; air out briefly during the cleanest hours (see chart).']
+      : ['🪟', 'Keep windows and doors shut. Seal obvious gaps with tape or towels.'];
+  A.push(activity);
+  if (mask) A.push(mask);
+  A.push(windows);
+  if (b >= 2) A.push(['🌀', 'Run a HEPA air purifier in the room you spend the most time in (bedroom at night). Budget DIY: a box fan with a MERV-13 filter taped to the back.']);
+  if (b >= 3) A.push(['🕯️', 'Avoid adding indoor smoke: no incense, candles, mosquito coils, or frying without the exhaust fan.']);
+  if (b >= 3) A.push(['🚗', 'In a car, set the AC to recirculate. Choose side streets and parks over main roads when walking or cycling.']);
+  if (b >= 4) A.push(['💧', 'Stay hydrated and watch for coughing, a scratchy throat, chest tightness, or headache — signs to cut exposure further.']);
+  if (ozoneLed && b >= 2) A.push(['☀️', 'Ozone is the main pollutant here. Masks don’t filter ozone, and it peaks in the afternoon — go out in the morning instead.']);
+  return A;
+}
+
+function conditionAdvice(k, b) {
+  const lvl = b <= 1 ? 0 : b <= 3 ? 1 : 2;   // low / elevated / severe
+  const T = {
+    asthma: [
+      'Carry your reliever inhaler. Fine to exercise, but warm up gradually.',
+      'Keep your reliever on you and take controller medicine exactly as prescribed. Exercise indoors. If your action plan includes a pre-exercise dose, use it.',
+      'Stay indoors with a purifier running. Follow your asthma action plan. If you need your reliever more than usual or it isn’t helping, contact your doctor; get emergency help for severe breathlessness.',
+    ],
+    copd: [
+      'Normal routine is fine. Keep medicines and oxygen (if prescribed) to hand.',
+      'Limit time outdoors and avoid exertion outside. Use pursed-lip breathing if breathless, and keep rescue medicine close.',
+      'Stay indoors in your cleanest room. Watch for more breathlessness, coughing, or changes in mucus — call your doctor early; get emergency help if breathing gets hard.',
+    ],
+    heart: [
+      'No extra precautions needed today.',
+      'Avoid strenuous outdoor activity — fine particles raise heart strain. Keep exercise light and indoors.',
+      'Stay indoors and rest. Chest pain, palpitations, unusual tiredness, or shortness of breath need urgent medical attention.',
+    ],
+    pregnant: [
+      'Enjoy time outdoors.',
+      'Limit time near busy roads and long outdoor exertion. An N95/KN95 is OK to wear in pregnancy if it’s comfortable.',
+      'Stay indoors as much as possible with a purifier running. Talk to your doctor if you feel breathless or dizzy.',
+    ],
+    child: [
+      'Outdoor play is great today.',
+      'Children breathe more air for their body size. Keep playtime shorter and calmer, and move sports indoors. Kids’ masks must fit well to help.',
+      'Keep children indoors. Ask school to cancel outdoor PE and recess. Watch for coughing or wheezing.',
+    ],
+    elderly: [
+      'Normal routine is fine.',
+      'Take walks during the cleanest hours and keep them gentle. Keep regular medicines on schedule.',
+      'Stay indoors. Check in on older neighbours and relatives who live alone.',
+    ],
+    allergy: [
+      'Pollen may still be an issue — check pollen levels separately.',
+      'Pollution can make allergies worse. Rinse your nose with saline and change clothes after being outside.',
+      'Stay inside. Keep antihistamines handy, shower after any outdoor exposure, and run a purifier.',
+    ],
+  };
+  return T[k][lvl];
+}
+
+function bestWindow(hourly, startIdx) {
+  const n = Math.min(24, hourly.time.length - startIdx);
+  let best = null;
+  for (let i = 0; i < n - 1; i++) {
+    const t = hourly.time[startIdx + i], h = +t.slice(11, 13);
+    if (h < 7 || h > 20) continue;
+    const a = hourlyAqi(hourly, startIdx + i), b = hourlyAqi(hourly, startIdx + i + 1);
+    if (a == null || b == null) continue;
+    const avg = (a + b) / 2;
+    if (!best || avg < best.avg) best = { i, avg, time: t };
+  }
+  return best;
+}
+
+// ---------- Location detail ----------
+let current = null, marker = null;
+
+async function selectPoint(lat, lng, name, saved) {
+  lat = +lat.toFixed(3); lng = +wrapLng(lng).toFixed(3);
+  if (marker) marker.setLatLng([lat, lng]); else marker = L.marker([lat, lng]).addTo(map);
+  const detail = document.getElementById('detail');
+  detail.innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const url = `${AQ_URL}?latitude=${lat}&longitude=${lng}`
+      + '&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide,us_aqi_pm2_5,us_aqi_ozone'
+      + '&hourly=pm2_5,us_aqi_ozone&forecast_days=2&timezone=auto';
+    const [aq, place] = await Promise.all([
+      fetch(url).then(r => { if (!r.ok) throw new Error('Air data unavailable'); return r.json(); }),
+      name ? Promise.resolve(name) : reverseGeocode(lat, lng),
+    ]);
+    current = { lat, lng, place: place || `${lat.toFixed(2)}, ${lng.toFixed(2)}`, aq, saved };
+    renderDetail();
+  } catch (e) {
+    detail.innerHTML = `<div class="empty">⚠ ${esc(e.message)}</div>`;
+  }
+}
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${lat}&lon=${lng}`);
+    const d = await r.json();
+    const a = d.address || {};
+    return [a.city || a.town || a.village || a.county || a.state, a.country].filter(Boolean).join(', ') || null;
+  } catch { return null; }
+}
+
+function renderDetail() {
+  const { aq, place } = current, c = aq.current;
+  const aqi = Math.round(c.us_aqi ?? 0), b = bandOf(aqi), band = BANDS[b];
+  const ozoneLed = (c.us_aqi_ozone ?? 0) > (c.us_aqi_pm2_5 ?? 0);
+  const cigs = (c.pm2_5 ?? 0) / 22;
+
+  const nowKey = c.time.slice(0, 13);
+  let start = aq.hourly.time.findIndex(t => t.slice(0, 13) >= nowKey); if (start < 0) start = 0;
+  const hrs = aq.hourly.time.slice(start, start + 24).map((_, i) => hourlyAqi(aq.hourly, start + i));
+  const maxA = Math.max(60, ...hrs.filter(v => v != null));
+  const best = bestWindow(aq.hourly, start);
+  current.best = best; current.aqi = aqi; current.band = band.name; current.hrs = hrs; current.start = start;
+
+  const bars = hrs.map((v, i) => {
+    const [r, g, bb] = aqiRGB(v ?? 0);
+    const isBest = best && (i === best.i || i === best.i + 1);
+    return `<div class="${isBest ? 'best' : ''}" title="${aq.hourly.time[start + i].slice(11)} · AQI ${v ?? '–'}"
+      style="height:${Math.max(4, (v ?? 0) / maxA * 100)}%;background:rgb(${r},${g},${bb})"></div>`;
+  }).join('');
+  const hourLabels = [0, 6, 12, 18, 23].map(i => `<span>${aq.hourly.time[start + i]?.slice(11, 16) ?? ''}</span>`).join('');
+
+  const general = generalAdvice(b, ozoneLed)
+    .map(([i, t]) => `<li><span class="icon">${i}</span>${esc(t)}</li>`).join('');
+  const personal = [...selected].map(k =>
+    `<div class="cond-title">${CONDITIONS[k]}</div><div>${esc(conditionAdvice(k, b))}</div>`).join('');
+
+  const f = v => v == null ? '–' : Math.round(v);
+  document.getElementById('detail').innerHTML = `
+    <div class="card">
+      <div class="aqi-head">
+        <div class="aqi-num" style="background:${band.color};color:${band.fg}">${aqi}</div>
+        <div>
+          <div class="place">${current.saved?.id === 'home' ? '🏠 Your home area · ' : ''}${esc(place)}</div>
+          <div class="band">${band.name}${ozoneLed ? ' · mainly ozone' : ' · mainly particles'}</div>
+          <div class="cig">≈ ${cigs < 0.1 ? '<0.1' : cigs.toFixed(1)} cigarettes/day of PM2.5 exposure</div>
+        </div>
+      </div>
+      <div class="pollutants">
+        <div>PM2.5<b>${f(c.pm2_5)}</b>µg/m³</div>
+        <div>PM10<b>${f(c.pm10)}</b>µg/m³</div>
+        <div>NO₂<b>${f(c.nitrogen_dioxide)}</b>µg/m³</div>
+        <div>O₃<b>${f(c.ozone)}</b>µg/m³</div>
+        <div>SO₂<b>${f(c.sulphur_dioxide)}</b>µg/m³</div>
+        <div>CO<b>${f(c.carbon_monoxide)}</b>µg/m³</div>
+      </div>
+      ${typeof saveRowHtml === 'function' ? saveRowHtml() : ''}
+    </div>
+
+    <div class="section">
+      <div class="label">Next 24 hours · hour-by-hour level</div>
+      <div class="strip">${bars}</div>
+      <div class="hours">${hourLabels}</div>
+      <div style="margin-top:8px">${best
+        ? `🕒 <b>Best time to go out:</b> ${best.time.slice(0, 10) > c.time.slice(0, 10) ? 'tomorrow ' : ''}${best.time.slice(11, 16)}–${String((+best.time.slice(11, 13) + 2) % 24).padStart(2, '0')}:00 (AQI ≈ ${Math.round(best.avg)}, ${BANDS[bandOf(best.avg)].name.toLowerCase()})`
+        : '<span class="muted">No forecast available.</span>'}</div>
+    </div>
+
+    <div class="section">
+      <div class="label">${current.saved?.id === 'home' ? 'Recommendations for your area' : 'What to do now'}</div>
+      <ul class="advice">${general}</ul>
+    </div>
+
+    <div class="section">
+      <div class="label">For your health profile</div>
+      ${personal || '<div class="muted">Tap a condition above (like asthma) to get advice tailored to it.</div>'}
+    </div>`;
+}
+
+map.on('click', e => selectPoint(e.latlng.lat, e.latlng.lng));
+
+// ---------- Search & locate ----------
+const searchEl = document.getElementById('search'), resultsEl = document.getElementById('results');
+let searchTimer;
+searchEl.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const q = searchEl.value.trim();
+  if (q.length < 2) { resultsEl.innerHTML = ''; return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      const d = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&name=' + encodeURIComponent(q)).then(r => r.json());
+      resultsEl.innerHTML = (d.results || []).map(r => {
+        const name = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
+        return `<div data-lat="${r.latitude}" data-lng="${r.longitude}" data-name="${esc(name)}">${esc(name)}</div>`;
+      }).join('') || '<div class="muted">No matches</div>';
+    } catch { resultsEl.innerHTML = '<div class="muted">Search failed</div>'; }
+  }, 300);
+});
+resultsEl.addEventListener('click', e => {
+  const d = e.target.dataset; if (!d.lat) return;
+  resultsEl.innerHTML = ''; searchEl.value = d.name;
+  map.setView([+d.lat, +d.lng], 8);
+  selectPoint(+d.lat, +d.lng, d.name);
+});
+document.getElementById('locate').addEventListener('click', () => {
+  if (!navigator.geolocation) return status('Location not available');
+  status('Finding you…');
+  navigator.geolocation.getCurrentPosition(
+    p => { status(''); map.setView([p.coords.latitude, p.coords.longitude], 9); selectPoint(p.coords.latitude, p.coords.longitude); },
+    () => status('⚠ Location permission denied'),
+    { timeout: 10000 });
+});
+
+// ---------- Gemini personal plan ----------
+const keyEl = document.getElementById('ai-key');
+keyEl.value = store.get('aw.key', '');
+let serverAI = false;   // true when server.py has GEMINI_API_KEY set, so visitors don't need their own key
+fetch('/api/config').then(r => r.json()).then(c => { serverAI = !!c.gemini; if (serverAI) keyEl.style.display = 'none'; }).catch(() => {});
+function mdToHtml(md) {
+  const lines = esc(md).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
+  let html = '', inList = false;
+  for (const l of lines) {
+    const m = l.match(/^\s*[-*•]\s+(.*)/);
+    if (m) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${m[1]}</li>`; continue; }
+    if (inList) { html += '</ul>'; inList = false; }
+    const h = l.match(/^#+\s*(.*)/);
+    if (h) html += `<div class="cond-title">${h[1]}</div>`;
+    else if (l.trim()) html += `<div>${l}</div>`;
+  }
+  return html + (inList ? '</ul>' : '');
+}
+document.getElementById('ai-go').addEventListener('click', async () => {
+  const out = document.getElementById('ai-out'), key = keyEl.value.trim();
+  if (!current) { out.innerHTML = '<div class="muted">Pick a location on the map first.</div>'; return; }
+  if (!serverAI && !key) { out.innerHTML = '<div class="muted">Add a Gemini API key (free at aistudio.google.com).</div>'; return; }
+  if (!serverAI) store.set('aw.key', key);
+  const c = current.aq.current;
+  const forecast = current.hrs.map((v, i) => `${current.aq.hourly.time[current.start + i].slice(11, 16)}=${v}`).join(', ');
+  const prompt = `You are an air-quality health assistant. Be practical, specific and brief (max ~180 words, bullet points).
+Location: ${current.place}. Current US AQI ${current.aqi} (${current.band}). PM2.5 ${c.pm2_5} µg/m³, PM10 ${c.pm10}, NO2 ${c.nitrogen_dioxide}, O3 ${c.ozone}.
+Hourly AQI forecast from instantaneous PM2.5/ozone (local time): ${forecast}.
+Health profile: ${[...selected].map(k => CONDITIONS[k].replace(/^\S+\s/, '')).join(', ') || 'none given'}.
+User's plans: ${document.getElementById('ai-plan').value.trim() || 'not given — suggest a sensible day'}.
+Give: 1) a re-timed schedule for their plans using the cleanest hours, 2) mask/indoor-air steps, 3) condition-specific precautions and warning signs to seek medical help, 4) one or two low-emission choices that reduce local pollution. Do not invent data. Not a diagnosis.`;
+  out.innerHTML = '<div class="muted">Thinking…</div>';
+  try {
+    let text;
+    if (serverAI) {
+      const r = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Plan request failed');
+      text = d.text;
+    } else {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(typeof d.error === 'string' ? d.error : d.error?.message || 'Gemini request failed');
+      text = d.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No answer.';
+    }
+    out.innerHTML = `<div class="card">${mdToHtml(text)}</div>`;
+  } catch (e) { out.innerHTML = `<div class="muted">⚠ ${esc(e.message)}</div>`; }
+});
+</script>
+<script src="places.js"></script>
+</body>
+</html>
